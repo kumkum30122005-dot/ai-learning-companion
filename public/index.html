@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>The AI Learning Companion — Binary Search</title>
+<style>
+body { font-family: system-ui, -apple-system, sans-serif; max-width: 780px; margin: 2rem auto; padding: 0 1rem; background: #f8fafc; color: #0f172a; }
+.card { background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 1rem 1.25rem; margin-bottom: 1rem; }
+.meta { display: flex; gap: 1rem; flex-wrap: wrap; font-size: 0.9rem; color: #475569; margin-top: 0.5rem; }
+.msg { padding: 0.75rem 1rem; border-radius: 8px; margin-bottom: 0.6rem; white-space: pre-wrap; }
+.learner { background: #e0f2fe; }
+.tutor { background: #f1f5f9; border-left: 4px solid #2563eb; }
+textarea { width: 100%; min-height: 90px; padding: 0.65rem; border-radius: 8px; border: 1px solid #cbd5e1; font-family: inherit; }
+.actions { display: flex; gap: 0.6rem; margin-top: 0.6rem; flex-wrap: wrap; }
+button { padding: 0.55rem 1rem; border-radius: 8px; border: 1px solid #2563eb; background: #2563eb; color: #fff; cursor: pointer; font-weight: 600; }
+button.secondary { background: #fff; color: #2563eb; }
+button:disabled { opacity: 0.5; cursor: not-allowed; }
+.badge { display: inline-block; padding: 0.25rem 0.65rem; border-radius: 999px; background: #dbeafe; color: #1d4ed8; font-weight: 700; }
+</style>
+</head>
+<body>
+<h1>The AI Learning Companion</h1>
+<div class="card">
+<strong>Concept Card — Binary Search (Sorted Ascending, 0-Indexed)</strong>
+<p><strong>Array:</strong> <code>[3, 8, 12, 17, 23, 31, 38, 42, 56]</code> &nbsp;|&nbsp; <strong>Target:</strong> <code>31</code></p>
+<p>Explain initial <code>low</code> and <code>high</code>, each <code>mid</code> index and <code>array[mid]</code>, how <code>low</code>/<code>high</code> update, the final index, and how many middle elements were inspected.</p>
+<div class="meta" id="statusBar"></div>
+</div>
+
+<div class="card" id="chatFeed"></div>
+
+<div class="card" id="inputSection">
+<textarea id="answerInput" placeholder="Write your Binary Search trace for target 31..."></textarea>
+<div class="actions">
+  <button id="submitBtn">Submit Turn</button>
+  <button id="solutionBtn" class="secondary">Show Solution</button>
+</div>
+</div>
+
+<div class="card" id="summarySection" style="display:none;"></div>
+
+<script>
+let state = null;
+const chatFeed = document.getElementById("chatFeed");
+const statusBar = document.getElementById("statusBar");
+const answerInput = document.getElementById("answerInput");
+const submitBtn = document.getElementById("submitBtn");
+const solutionBtn = document.getElementById("solutionBtn");
+const inputSection = document.getElementById("inputSection");
+const summarySection = document.getElementById("summarySection");
+
+function render() {
+  if (!state) return;
+  statusBar.innerHTML = `
+    <span><strong>Turn:</strong> ${state.turnCount} / ${state.maxTurns}</span>
+    <span><strong>Hints Used:</strong> ${state.hintCount} / ${state.maxHints}</span>
+    <span><strong>Clarification Used:</strong> ${state.usedClarification ? "Yes" : "No"}</span>
+    <span><strong>Status:</strong> ${state.status}</span>
+  `;
+
+  chatFeed.innerHTML = state.messages.length
+    ? state.messages.map(m => `<div class="msg ${m.role}"><strong>${m.role === "learner" ? `Learner (Turn ${m.turn})` : `Tutor${m.type ? ` [${m.type}]` : ""}`}:</strong>\n${escapeHtml(m.text)}</div>`).join("")
+    : "<p>No turns yet. Submit your attempt or ask for help to begin.</p>";
+
+  const ended = state.status === "completed" || state.turnCount >= state.maxTurns;
+  inputSection.style.display = ended ? "none" : "block";
+  submitBtn.disabled = ended;
+  solutionBtn.disabled = ended;
+
+  if (ended && state.summary) {
+    summarySection.style.display = "block";
+    summarySection.innerHTML = `
+      <span class="badge">${escapeHtml(state.summary.label)}</span>
+      <h3>Run Summary</h3>
+      <p><strong>Why this label:</strong> ${escapeHtml(state.summary.reason)}</p>
+      <p><strong>Recommended Next Step:</strong> ${escapeHtml(state.summary.next_step)}</p>
+      ${state.summary.solution ? `<pre style="white-space:pre-wrap;background:#f8fafc;padding:0.75rem;border-radius:8px;">${escapeHtml(state.summary.solution)}</pre>` : ""}
+      <div class="actions"><button id="newRunBtn">Start New Run</button></div>
+    `;
+    document.getElementById("newRunBtn").onclick = startNewRun;
+  } else {
+    summarySection.style.display = "none";
+  }
+}
+
+function escapeHtml(str) {
+  return String(str).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+async function startNewRun() {
+  const res = await fetch("/api/run/start", { method: "POST" });
+  state = await res.json();
+  answerInput.value = "";
+  render();
+}
+
+async function sendMessage(msg) {
+  submitBtn.disabled = true;
+  solutionBtn.disabled = true;
+  const res = await fetch(`/api/run/${state.runId}/turn`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ message: msg }),
+  });
+  state = await res.json();
+  answerInput.value = "";
+  render();
+}
+
+submitBtn.onclick = () => sendMessage(answerInput.value);
+solutionBtn.onclick = () => sendMessage("Show me the answer");
+
+startNewRun();
+</script>
+</body>
+</html>
